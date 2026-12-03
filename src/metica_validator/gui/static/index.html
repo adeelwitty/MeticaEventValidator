@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Metica Event Validator</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Metica Event Validator</div>
+    <div id="sessionPill" class="pill idle">Idle</div>
+    <div id="sessionInfo" class="topinfo"></div>
+    <div class="spacer"></div>
+    <div id="connState" class="conn" title="Connection to the local server">●</div>
+    <button id="stopBtn" class="danger hidden">Stop &amp; write report</button>
+  </header>
+
+  <main>
+    <section id="setup" class="card setup">
+      <div class="setup-head">
+        <h2>Setup</h2>
+        <div id="setupSummary" class="setup-summary"></div>
+        <button id="setupToggle" class="link hidden">Show setup</button>
+      </div>
+      <div id="setupBody" class="setup-body">
+        <div class="step">
+          <div class="step-head"><span class="num">1</span>Event schema</div>
+          <div class="row">
+            <input id="schemaUrl" type="text" placeholder="Google Sheet URL (shared as 'anyone with the link')" spellcheck="false">
+            <button id="loadUrlBtn">Load</button>
+            <span class="or">or</span>
+            <label class="btn">Choose .xlsx…<input type="file" id="schemaFile" accept=".xlsx" hidden></label>
+          </div>
+          <div id="schemaStatus" class="hint"></div>
+        </div>
+
+        <div class="step">
+          <div class="step-head"><span class="num">2</span>Rules profile <span class="opt">optional</span></div>
+          <div class="row">
+            <select id="profileSel"></select>
+            <span class="or">or</span>
+            <label class="btn">Custom rules .toml…<input type="file" id="rulesFile" accept=".toml" hidden></label>
+          </div>
+          <div id="profileDesc" class="hint"></div>
+        </div>
+
+        <div class="step">
+          <div class="step-head"><span class="num">3</span>Device</div>
+          <div class="row">
+            <select id="deviceSel"></select>
+            <button id="refreshDevBtn" title="Look for devices again">Refresh</button>
+          </div>
+          <div class="row options">
+            <label><input type="checkbox" id="optClear"> Clear the device log first</label>
+            <label><input type="checkbox" id="optBuffer"> Include events already in the device log</label>
+          </div>
+          <div id="deviceHint" class="hint"></div>
+        </div>
+
+        <div class="actions">
+          <button id="startBtn" class="primary big">Start capture</button>
+          <span class="or">or</span>
+          <label class="btn">Validate a saved log…<input type="file" id="logFile" hidden></label>
+          <div class="hint grow">Event logs exist only in a development build or with the game's debug logging turned on.</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="empty" class="card empty">
+      Load the game's event schema to begin. The schema events appear here as a checklist that fills in as you play.
+    </section>
+
+    <section id="dash" class="hidden">
+      <div class="stats">
+        <div class="stat"><div class="k">Events captured</div><div class="v" id="stEvents">0</div></div>
+        <div class="stat wide">
+          <div class="k">Schema coverage</div>
+          <div class="v"><span id="stCov">0 / 0</span> <span class="sub" id="stCovPct"></span></div>
+          <div class="bar"><div id="covBar"></div></div>
+        </div>
+        <div class="stat err"><div class="k">Errors</div><div class="v" id="stErr">0</div></div>
+        <div class="stat warn"><div class="k">Warnings</div><div class="v" id="stWarn">0</div></div>
+        <div class="stat"><div class="k">Unknown events</div><div class="v" id="stUnknown">0</div></div>
+        <div class="report-box">
+          <a id="downloadBtn" class="btn primary hidden" href="/api/report">Download report (.xlsx)</a>
+          <button id="exportBtn" class="hidden">Write report now</button>
+          <button id="openFolderBtn" class="hidden">Open session folder</button>
+          <div id="reportInfo" class="hint"></div>
+        </div>
+      </div>
+      <div id="notes" class="notes hidden"></div>
+
+      <div class="grid">
+        <aside class="card checklist">
+          <div class="card-head">
+            <h3>Schema events</h3>
+            <select id="covFilter">
+              <option value="all">All</option>
+              <option value="todo">Not fired yet</option>
+              <option value="problems">With problems</option>
+              <option value="ok">Passing</option>
+            </select>
+          </div>
+          <ul id="covList"></ul>
+        </aside>
+
+        <div class="card main">
+          <nav class="tabs">
+            <button data-tab="feed" class="active">Live feed <span id="feedCount" class="badge"></span></button>
+            <button data-tab="issues">Issues <span id="issuesCount" class="badge"></span></button>
+            <button data-tab="flows">Flows <span id="flowsCount" class="badge"></span></button>
+            <button data-tab="schema">Schema</button>
+            <button data-tab="drift">Schema drift <span id="driftCount" class="badge"></span></button>
+          </nav>
+
+          <div class="tab" id="tab-feed">
+            <div class="toolbar">
+              <input id="feedSearch" type="search" placeholder="Filter by event name">
+              <label><input type="checkbox" id="feedProblems"> Problems only</label>
+              <label><input type="checkbox" id="feedFollow" checked> Follow new events</label>
+            </div>
+            <div class="tablewrap" id="feedWrap">
+              <table class="feed">
+                <thead><tr><th class="n">#</th><th>Time</th><th>Event</th><th>Result</th><th>Problem</th></tr></thead>
+                <tbody id="feedBody"></tbody>
+              </table>
+              <div id="feedEmpty" class="placeholder">Waiting for events… Play the game on the device.</div>
+            </div>
+          </div>
+
+          <div class="tab hidden" id="tab-issues">
+            <div class="tablewrap">
+              <table>
+                <thead><tr><th>Severity</th><th>Check</th><th>Event</th><th>Property</th><th class="n">Count</th><th>Message</th><th>Events</th></tr></thead>
+                <tbody id="issuesBody"></tbody>
+              </table>
+              <div id="issuesEmpty" class="placeholder">No issues so far.</div>
+            </div>
+          </div>
+
+          <div class="tab hidden" id="tab-flows">
+            <div class="tablewrap">
+              <table>
+                <thead><tr><th>Flow</th><th>Subject</th><th>Result</th><th>Details</th><th>Events</th></tr></thead>
+                <tbody id="flowsBody"></tbody>
+              </table>
+              <div id="flowsEmpty" class="placeholder">No flow checks yet.</div>
+            </div>
+          </div>
+
+          <div class="tab hidden" id="tab-schema">
+            <div class="tablewrap">
+              <table>
+                <thead><tr><th>Event</th><th>Property</th><th>Type</th><th>Required</th><th>Allowed values</th></tr></thead>
+                <tbody id="schemaBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="tab hidden" id="tab-drift">
+            <div class="tablewrap">
+              <table>
+                <thead><tr><th>Kind</th><th>Event</th><th>Property</th><th>Sheet says</th><th>Validator uses</th><th>Note</th></tr></thead>
+                <tbody id="driftBody"></tbody>
+              </table>
+              <div id="driftEmpty" class="placeholder">The sheet and the rules agree.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

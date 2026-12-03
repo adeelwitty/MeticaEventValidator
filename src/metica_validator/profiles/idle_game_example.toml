@@ -1,0 +1,177 @@
+# Profile: Idle game example. Rules layered on top of the event-schema sheet, for an idle game
+# with mini games (Plinko, SpinWheel, SlotMachine), quests and Gem/Ticket currencies.
+#
+# The sheet has no type or required column, and its "value" / "other value(s)" cells are
+# examples, not allowed-value lists. This file adds what the sheet can't say. Anything here
+# that differs from the sheet shows on the report's "Schema drift" tab, so the sheet can be
+# fixed. The types and allowed values below come from the game's analytics code.
+#
+# Precedence for a property: [events.<event>.props.<prop>] > [props.<prop>] > sheet.
+# Keys a property rule can have:
+#   type        "int" | "float" | "string" | "bool"
+#   allowed     strict list of values (anything else is an error)
+#   min / max   numeric range (outside is a warning)
+#   optional    true = may be absent
+#   required_when = { otherProp = "value" }  required only when that field has that value
+#   allow_empty true = "" is fine (otherwise "" is a warning)
+
+title = "Idle game example"
+description = "Template for an idle game with mini games and quests: renames, exact types, value lists, and mini game, quest, level and balance flow checks."
+
+# schema_url = "https://docs.google.com/spreadsheets/d/<sheet id>/export?format=xlsx"
+# (set it in a local copy to preload the sheet; the GUI also remembers the last one)
+schema_sheet = "Metica SDK"
+
+[base]
+# The analytics code adds these to every event; the sheet repeats them under each event.
+fields = ["adid", "appToken", "abTest", "abGroup", "abTestStartDate"]
+required = ["adid", "appToken"]
+# Sent only while an A/B test is active, and then all three together.
+all_or_none = ["abTest", "abGroup", "abTestStartDate"]
+
+# Sheet event name -> the name the game sends.
+[event_aliases]
+miniGamesOpened = "miniGameOpened"
+miniGamesStarted = "miniGameStarted"
+miniGamesFinished = "miniGameFinished"
+miniGamesClosed = "miniGameClosed"
+rewardedpopup = "rewardedPopUp"        # lower-case typo on the sheet's parameter rows
+rewardedPopUpShown = "rewardedPopUp"   # a parameter row inside the rewardedPopUp block
+
+# ---- Rules for a property in every event that has it ---------------------------------
+
+[props.stage]
+type = "int"
+min = 1
+
+[props.stagePercentage]
+type = "float"     # the sheet formats it as a % on some rows and writes 1.0 / "2,3,4,5,null" on others
+min = 0.0
+max = 1.0
+
+[props.playTime]
+type = "int"
+min = 0
+
+[props.miniGameType]
+# MiniGameType.ToString(). The enum also has ScratchCard, which isn't shipped: if it ever
+# shows up here it's flagged.
+allowed = ["Plinko", "SpinWheel", "SlotMachine"]
+
+[props.ticketUsed]
+allowed = ["yes", "no"]
+
+[props.isJackpot]
+allowed = ["yes", "no"]   # sheet example is "cashx3"; the game sends yes/no
+
+[props.rated]
+allowed = ["yes", "no"]
+
+[props.iapOrderId]
+type = "string"   # the sheet's example is a number; the game sends the store transaction id
+
+# ---- Per-event rules ----------------------------------------------------------------
+
+[events.sdkInitializeStatus.props.status]
+allowed = ["success", "fail"]
+
+[events.sdkInitializeStatus.props.errorCode]
+allow_empty = true   # empty on success
+
+[events.levelStarted.props.status]
+allowed = ["start", "restart"]
+
+[events.rateUsShownStatus.props.stars]
+# The sheet says null when not rated; the game sends 0 (a null would make Metica iOS drop the event).
+type = "int"
+min = 0
+max = 5
+
+[events.earnAsset.props.asset]
+allowed = ["Gem", "Ticket"]   # coins are never an earnAsset (sheet: "except asset==coin")
+
+[events.earnAsset.props.type]
+allowed = ["In game", "stage_completion", "purchase", "rewarded", "free", "mini_game", "unlock", "conversion", "quest"]
+
+[events.earnAsset.props.amount]
+type = "int"
+min = 1
+
+[events.spendAsset.props.asset]
+allowed = ["Coin", "Gem", "Ticket"]
+
+[events.spendAsset.props.amount]
+type = "int"
+min = 1
+
+[events.questCompleted.prop_aliases]
+playTIme = "playTime"   # sheet typo
+
+[events.questClaimed.prop_aliases]
+playTIme = "playTime"   # sheet typo
+
+[events.questClaimed.props.earnAssetType]
+allowed = ["gem", "ticket", "coin"]
+
+[events.iapPurchased.props.iapStatus]
+allowed = ["Success", "Cancel", "Fail"]
+
+[events.iapPurchased.props.iapOrderId]
+allow_empty = true   # no transaction id on fail / cancel
+
+[events.iapPurchased.props.iapPrice]
+type = "float"
+
+# ---- Core events: header args (printed on the log's first line) + custom payload ------
+
+[events.impression]
+not_logged = ["placement"]   # passed to Metica but not printed in the log line
+
+[events.impression.props.value]
+type = "float"
+min = 0.0
+
+[events.impression.props.type]
+type = "string"
+
+[events.impression.props.mediator]
+type = "string"
+
+[events.impression.props.source]
+type = "string"
+
+[events.impression.props.rewardedType]
+required_when = { type = "Rewarded" }
+
+[events.impression.props.rewardedAdSource]
+required_when = { type = "Rewarded" }
+
+[events.purchase]
+not_logged = ["errorCode", "referenceId"]
+
+[events.purchase.props.productId]
+type = "string"
+
+[events.purchase.props.currency]
+type = "string"
+
+[events.purchase.props.amount]
+type = "float"
+min = 0.0
+
+[events.purchase.props.status]
+allowed = ["success", "cancelled", "failed"]
+
+[events.purchase.props.iapOrderId]
+allow_empty = true
+
+# ---- Flow checks -----------------------------------------------------------------------
+
+[flows]
+minigame_visit = true
+quest = true
+level_progress = true
+balance = true
+# Running balance is chained per asset (prev balance +/- amount). Coins change all the time
+# without an event, so they aren't chained.
+balance_assets = ["Gem", "Ticket"]

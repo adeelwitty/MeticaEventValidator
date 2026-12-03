@@ -1,0 +1,16 @@
+# Profile: Generic. The default for any game that writes [Monetization] [Metica] event log lines.
+#
+# Only the schema sheet is used: types are inferred from its example values, every property
+# on the sheet is required, and yes/no properties must be "yes" or "no". No flow checks.
+#
+# For a game that needs more (renamed events, exact types, strict value lists, flow checks),
+# copy idle_game_example.toml, adapt it, and load it as a custom rules file.
+
+title = "Generic"
+description = "Any game: checks events against the schema sheet only."
+
+[base]
+# The analytics code adds these to every event; the sheet repeats them under each event.
+fields = ["adid", "appToken", "abTest", "abGroup", "abTestStartDate"]
+required = ["adid", "appToken"]
+all_or_none = ["abTest", "abGroup", "abTestStartDate"]
