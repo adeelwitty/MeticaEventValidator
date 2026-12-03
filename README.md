@@ -71,8 +71,7 @@ uv venv .venv && uv pip install -e . --python .venv\Scripts\python.exe   # Windo
 ```
 
 To install `mev` as a command that works from any folder, run
-`uv tool install git+https://github.com/<org>/MeticaEventValidator`. Replace the URL with this
-repository's.
+`uv tool install git+https://github.com/adeelwitty/MeticaEventValidator`.
 
 ## Using the GUI
 
